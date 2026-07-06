@@ -21,6 +21,7 @@
     videoId: "",
     alarmHHMM: "",
     firedForMinute: "",
+    stoppedForMinute: "",
     userArmed: false,
     wakeLock: null,
   };
@@ -153,6 +154,7 @@
     state.videoId = videoId;
     state.alarmHHMM = hhmm;
     state.firedForMinute = "";
+    state.stoppedForMinute = "";
 
     createOrLoadPlayer(videoId);
 
@@ -167,6 +169,7 @@
   function resetAlarm() {
     state.alarmHHMM = "";
     state.firedForMinute = "";
+    state.stoppedForMinute = "";
     els.timeInput.value = "";
 
     const url = new URL(location.href);
@@ -203,10 +206,13 @@
     if (!state.player || !state.videoId || !state.alarmHHMM) return;
 
     const hhmm = currentHHMM();
-    const minuteKey = `${new Date().toDateString()}-${hhmm}`;
+    const today = new Date().toDateString();
+    const minuteKey = `${today}-${hhmm}`;
 
     if (hhmm === state.alarmHHMM && state.firedForMinute !== minuteKey) {
       state.firedForMinute = minuteKey;
+      state.stoppedForMinute = "";
+
       state.player.unMute();
       state.player.setVolume(50);
 
@@ -219,6 +225,25 @@
         els.permissionStatus.textContent = "ブラウザにより再生がブロックされた。";
       }
     }
+
+    const stopHHMM = stopHHMMAfter3Hours(state.alarmHHMM);
+    const stopMinuteKey = `${today}-${stopHHMM}`;
+
+    if (hhmm === stopHHMM && state.stoppedForMinute !== stopMinuteKey) {
+      state.stoppedForMinute = stopMinuteKey;
+      state.player.stopVideo();
+      els.permissionStatus.textContent = "再生開始から3時間経過したため停止した。";
+    }
+  }
+
+  function stopHHMMAfter3Hours(hhmm) {
+    if (!hhmm) return "";
+
+    const hh = Number(hhmm.slice(0, 2));
+    const mm = hhmm.slice(2, 4);
+    const stopHour = (hh + 3) % 24;
+
+    return `${pad2(stopHour)}${mm}`;
   }
 
   function currentHHMM() {
