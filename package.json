@@ -1,0 +1,12 @@
+{
+  "name": "tubealerm-v2",
+  "private": true,
+  "scripts": {
+    "test": "playwright test --project=chromium",
+    "test:public": "playwright test --project=public-chromium",
+    "test:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0"
+  }
+}

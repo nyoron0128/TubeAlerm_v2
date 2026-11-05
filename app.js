@@ -126,6 +126,9 @@
 
   const state = {
     player: null,
+    playerReady: false,
+    pendingVideoId: "",
+    pendingPlayback: "",
     videoId: "",
     alarmHHMM: "",
     firedForMinute: "",
@@ -134,7 +137,7 @@
     wakeLock: null,
   };
 
-  window.onYouTubeIframeAPIReady = () => {
+  function initializeAlarm() {
     const params = readParams();
     state.videoId = params.videoId;
     state.alarmHHMM = params.time;
@@ -146,8 +149,11 @@
       els.timeInput.value = `${state.alarmHHMM.slice(0, 2)}:${state.alarmHHMM.slice(2, 4)}`;
     }
 
-    createOrLoadPlayer(state.videoId || "dQw4w9WgXcQ");
     renderStatus();
+  }
+
+  window.onYouTubeIframeAPIReady = () => {
+    createOrLoadPlayer(state.videoId || "dQw4w9WgXcQ");
   };
 
   function readParams() {
@@ -191,11 +197,14 @@
   }
 
   function createOrLoadPlayer(videoId) {
+    state.pendingVideoId = videoId;
     if (!window.YT || !window.YT.Player) return;
 
     if (state.player) {
+      if (!state.playerReady) return;
       state.player.loadVideoById(videoId);
       state.player.pauseVideo();
+      state.pendingVideoId = "";
       return;
     }
 
@@ -210,8 +219,17 @@
       },
       events: {
         onReady: () => {
+          state.playerReady = true;
           state.player.setVolume(50);
+          if (state.pendingVideoId && state.pendingVideoId !== videoId) {
+            state.player.loadVideoById(state.pendingVideoId);
+          }
+          state.pendingVideoId = "";
           state.player.pauseVideo();
+          const pendingPlayback = state.pendingPlayback;
+          state.pendingPlayback = "";
+          if (pendingPlayback === "arm") void armPlayback();
+          if (pendingPlayback === "test") testPlayback();
         },
         onStateChange: onPlayerStateChange,
       },
@@ -227,7 +245,11 @@
   }
 
   async function armPlayback() {
-    if (!state.player) return;
+    if (!state.playerReady) {
+      state.pendingPlayback = "arm";
+      els.permissionStatus.textContent = "動画プレイヤーの準備中です。準備ができ次第、再生許可の有効化を試みます。";
+      return;
+    }
 
     state.userArmed = true;
     try {
@@ -237,7 +259,7 @@
       // ユーザー操作の直後に短く再生して、以後の再生許可を取りにいく。
       state.player.playVideo();
       setTimeout(() => {
-        if (state.player && currentHHMM() !== state.alarmHHMM) {
+        if (state.playerReady && currentHHMM() !== state.alarmHHMM) {
           state.player.pauseVideo();
         }
       }, 600);
@@ -276,6 +298,7 @@
   }
 
   function resetAlarm() {
+    state.pendingPlayback = "";
     state.alarmHHMM = "";
     state.firedForMinute = "";
     state.stoppedForMinute = "";
@@ -285,7 +308,7 @@
     url.searchParams.delete("time");
     history.replaceState(null, "", url);
 
-    if (state.player) state.player.stopVideo();
+    if (state.playerReady) state.player.stopVideo();
     renderStatus();
   }
 
@@ -312,7 +335,7 @@
   function tick() {
     renderClock();
 
-    if (!state.player || !state.videoId || !state.alarmHHMM) return;
+    if (!state.playerReady || !state.videoId || !state.alarmHHMM) return;
 
     const hhmm = currentHHMM();
     const today = new Date().toDateString();
@@ -385,14 +408,20 @@
 
   els.resetButton.addEventListener("click", resetAlarm);
   els.armButton.addEventListener("click", armPlayback);
-  els.testButton.addEventListener("click", () => {
-    if (!state.player) return;
+  function testPlayback() {
+    if (!state.playerReady) {
+      state.pendingPlayback = "test";
+      els.permissionStatus.textContent = "動画プレイヤーの準備中です。準備ができ次第、テスト再生します。";
+      return;
+    }
     state.player.unMute();
     state.player.setVolume(50);
     state.player.playVideo();
-  });
+  }
+  els.testButton.addEventListener("click", testPlayback);
   els.stopButton.addEventListener("click", () => {
-    if (state.player) state.player.stopVideo();
+    state.pendingPlayback = "";
+    if (state.playerReady) state.player.stopVideo();
   });
 
   document.addEventListener("visibilitychange", () => {
@@ -401,6 +430,8 @@
     }
   });
 
+  initializeAlarm();
+  if (window.YT && window.YT.Player) window.onYouTubeIframeAPIReady();
   renderHistory();
   renderClock();
   setInterval(tick, 1000);
