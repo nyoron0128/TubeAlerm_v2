@@ -38,6 +38,7 @@ body {
 
 .panel,
 .playerPanel,
+.historyPanel,
 .notes {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -142,8 +143,58 @@ button.primary {
   border: 0;
 }
 
-.notes h2 {
+.notes h2,
+.historyPanel h2 {
   margin-top: 0;
+}
+
+.historyNotice {
+  color: var(--muted);
+}
+
+.historyNotice:empty {
+  display: none;
+}
+
+.historyList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.historyList li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.historyList li + li {
+  border-top: 1px solid var(--border);
+}
+
+.historyTitle {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.historyExternal {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 14px;
+  padding: 4px;
+  text-decoration: none;
+}
+
+.historyTitle:focus-visible,
+.historyExternal:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 code {

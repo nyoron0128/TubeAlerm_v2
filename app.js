@@ -14,7 +14,115 @@
     stopButton: document.getElementById("stopButton"),
     status: document.getElementById("status"),
     permissionStatus: document.getElementById("permissionStatus"),
+    historyList: document.getElementById("historyList"),
+    historyEmpty: document.getElementById("historyEmpty"),
+    historyNotice: document.getElementById("historyNotice"),
   };
+
+  const historyKey = "tubeAlerm.videoHistory.v1";
+  let videoHistory = readHistory();
+  const pendingTitles = new Set();
+
+  function videoUrl(videoId) {
+    return `https://www.youtube.com/watch?v=${videoId}`;
+  }
+
+  function readHistory() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(historyKey) || "[]");
+      if (!Array.isArray(saved)) return [];
+      const seen = new Set();
+      return saved.filter((item) => {
+        if (!item || !/^[A-Za-z0-9_-]{11}$/.test(item.videoId)
+          || !normalizeTime(item.time) || seen.has(item.videoId)) return false;
+        seen.add(item.videoId);
+        return true;
+      }).map((item) => ({
+        videoId: item.videoId,
+        title: typeof item.title === "string" ? item.title : "",
+        time: normalizeTime(item.time),
+      }));
+    } catch {
+      els.historyNotice.textContent = "履歴を読み込めませんでした。このページで設定した動画は表示できます。";
+      return [];
+    }
+  }
+
+  function saveHistory() {
+    try {
+      localStorage.setItem(historyKey, JSON.stringify(videoHistory));
+      els.historyNotice.textContent = "";
+    } catch {
+      els.historyNotice.textContent = "履歴を保存できません。このページを閉じると今回の変更は失われます。";
+    }
+  }
+
+  function rememberVideo(videoId, time) {
+    const previous = videoHistory.find((item) => item.videoId === videoId);
+    videoHistory = [
+      { videoId, time, title: previous?.title || "" },
+      ...videoHistory.filter((item) => item.videoId !== videoId),
+    ];
+    saveHistory();
+    renderHistory();
+    if (!previous?.title) void fetchVideoTitle(videoId);
+  }
+
+  async function fetchVideoTitle(videoId) {
+    if (pendingTitles.has(videoId)) return;
+    pendingTitles.add(videoId);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const params = new URLSearchParams({ url: videoUrl(videoId), format: "json" });
+      const response = await fetch(`https://www.youtube.com/oembed?${params}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (typeof data.title !== "string" || !data.title.trim()) return;
+      const item = videoHistory.find((entry) => entry.videoId === videoId);
+      if (!item) return;
+      item.title = data.title.trim();
+      saveHistory();
+      renderHistory();
+    } catch {
+      // タイトルを取得できなくても、動画IDで履歴を利用できる。
+    } finally {
+      clearTimeout(timeout);
+      pendingTitles.delete(videoId);
+    }
+  }
+
+  function renderHistory() {
+    els.historyList.replaceChildren();
+    els.historyEmpty.hidden = videoHistory.length > 0;
+    for (const item of videoHistory) {
+      const row = document.createElement("li");
+      const title = document.createElement("button");
+      title.type = "button";
+      title.className = "historyTitle";
+      title.textContent = item.title || `動画ID: ${item.videoId}`;
+      title.title = "この動画でアラームを設定";
+      title.addEventListener("click", () => {
+        els.videoInput.value = videoUrl(item.videoId);
+        if (!els.timeInput.value) {
+          els.timeInput.value = `${item.time.slice(0, 2)}:${item.time.slice(2, 4)}`;
+        }
+        els.alarmForm.requestSubmit();
+      });
+      const external = document.createElement("a");
+      external.className = "historyExternal";
+      external.href = videoUrl(item.videoId);
+      external.target = "_blank";
+      external.rel = "noopener noreferrer";
+      external.textContent = "↗";
+      external.setAttribute("aria-label", `${item.title || item.videoId} をYouTubeで開く（別タブ）`);
+      external.title = "YouTubeで開く（別タブ）";
+      row.append(title, external);
+      els.historyList.append(row);
+    }
+  }
 
   const state = {
     player: null,
@@ -164,6 +272,7 @@
     history.replaceState(null, "", url);
 
     renderStatus();
+    rememberVideo(videoId, hhmm);
   }
 
   function resetAlarm() {
@@ -292,6 +401,7 @@
     }
   });
 
+  renderHistory();
   renderClock();
   setInterval(tick, 1000);
 })();
