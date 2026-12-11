@@ -37,6 +37,39 @@ async function setAlarm(page, id = first, time = '07:30') {
   await expect(page.locator('#status')).toContainText(time);
 }
 
+test('accepts full-width and half-width times and saves normalized values', async ({ page }) => {
+  await open(page);
+  await page.locator('#videoInput').fill(url(first));
+  const timeInput = page.locator('#timeInput');
+  for (const [input, display, savedTime] of [
+    ['０７３０', '07:30', '0730'],
+    ['２３：５９', '23:59', '2359'],
+    ['0000', '00:00', '0000'],
+    ['08:15', '08:15', '0815'],
+  ]) {
+    await timeInput.fill(input);
+    await page.locator('button[type=submit]').click();
+    await expect(timeInput).toHaveValue(display);
+    await expect(page.locator('#status')).toContainText(display);
+    expect(new URL(page.url()).searchParams.get('time')).toBe(savedTime);
+    const saved = await page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+    expect(saved[0]).toMatchObject({ videoId: first, time: savedTime });
+  }
+});
+
+test('rejects invalid time formats and values without saving an alarm', async ({ page }) => {
+  await open(page);
+  await page.locator('#videoInput').fill(url(first));
+  for (const input of ['24:00', '０７：６０', '07時30分', '7:30', '07::30']) {
+    await page.locator('#timeInput').fill(input);
+    await page.locator('button[type=submit]').click();
+    await expect(page.locator('#permissionStatus')).toContainText('00:00〜23:59');
+    await expect(page.locator('#status')).toHaveText('アラームなし');
+    await expect(page.locator('#timeInput')).toHaveValue(input);
+  }
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
+});
+
 test('history is between the player and notes, including on narrow screens', async ({ page }) => {
   await open(page);
   await expect(page.locator('#historyEmpty')).toBeVisible();

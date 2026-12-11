@@ -28,7 +28,8 @@
 
         <label class="field">
           <span>再生時刻</span>
-          <input id="timeInput" type="time" required>
+          <input id="timeInput" type="text" inputmode="numeric" aria-describedby="timeHint" required>
+          <small id="timeHint">24時間表記で入力（例：0730 または 07:30）</small>
         </label>
 
         <label class="check">

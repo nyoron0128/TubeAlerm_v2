@@ -196,6 +196,13 @@
     return `${pad2(hh)}${pad2(mm)}`;
   }
 
+  function parseTimeInput(value) {
+    const text = value.trim()
+      .replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10))
+      .replace(/：/g, ":");
+    return /^[0-9]{2}:?[0-9]{2}$/.test(text) ? normalizeTime(text) : "";
+  }
+
   function createOrLoadPlayer(videoId) {
     state.pendingVideoId = videoId;
     if (!window.YT || !window.YT.Player) return;
@@ -283,6 +290,7 @@
   function setAlarm(videoId, hhmm) {
     state.videoId = videoId;
     state.alarmHHMM = hhmm;
+    els.timeInput.value = `${hhmm.slice(0, 2)}:${hhmm.slice(2)}`;
     state.firedForMinute = "";
     state.stoppedForMinute = "";
 
@@ -396,9 +404,9 @@
       return;
     }
 
-    const time = normalizeTime(els.timeInput.value);
+    const time = parseTimeInput(els.timeInput.value);
     if (!time) {
-      els.permissionStatus.textContent = "再生時刻を正しく入力する。";
+      els.permissionStatus.textContent = "再生時刻を00:00〜23:59の範囲で入力してください（例：0730 または 07:30）。";
       return;
     }
 
