@@ -46,6 +46,14 @@ test('accepts full-width and half-width times and saves normalized values', asyn
     ['２３：５９', '23:59', '2359'],
     ['0000', '00:00', '0000'],
     ['08:15', '08:15', '0815'],
+    ['7:30', '07:30', '0730'],
+    ['７：３０', '07:30', '0730'],
+    ['０7：３0', '07:30', '0730'],
+    [' 7:30メモ', '07:30', '0730'],
+    ['07:30メモ', '07:30', '0730'],
+    ['０７３０abc', '07:30', '0730'],
+    ['07309', '07:30', '0730'],
+    ['073099', '07:30', '0730'],
   ]) {
     await timeInput.fill(input);
     await page.locator('button[type=submit]').click();
@@ -57,17 +65,71 @@ test('accepts full-width and half-width times and saves normalized values', asyn
   }
 });
 
-test('rejects invalid time formats and values without saving an alarm', async ({ page }) => {
+test('rejects invalid times without changing the alarm, URL or history', async ({ page }) => {
+  await open(page);
+  await setAlarm(page);
+  await expect(page.locator('.historyTitle')).toHaveText(`Test video ${first}`);
+  const alarmURL = page.url();
+  const readSaved = () => page.evaluate(k => localStorage.getItem(k), key);
+  const history = await readSaved();
+  const timeInput = page.locator('#timeInput');
+  await page.locator('#videoInput').fill(url(second));
+
+  for (const input of [
+    '', '   ', '073', '730', '7:3', '7::30', '07::30', '07時30分',
+    'メモ07:30', '24:00', '24000730', '7:60', '23:60', '０７：６０',
+  ]) {
+    await timeInput.fill(input);
+    await timeInput.press('Enter');
+    if (input) await expect(page.locator('#permissionStatus')).toContainText('00:00〜23:59');
+    await expect(page.locator('#status')).toContainText('07:30');
+    await expect(timeInput).toHaveValue(input);
+    await expect(timeInput).toBeFocused();
+    await expect(page).toHaveURL(alarmURL);
+    expect(await readSaved()).toBe(history);
+  }
+});
+
+test('selects the time on click and Tab, and blurs after confirmation', async ({ page }) => {
+  await open(page);
+  await setAlarm(page);
+  const timeInput = page.locator('#timeInput');
+  const selection = () => timeInput.evaluate(input => [input.selectionStart, input.selectionEnd]);
+
+  await timeInput.click();
+  expect(await selection()).toEqual([0, 5]);
+  await page.keyboard.type('7:45');
+  await expect(timeInput).toHaveValue('7:45');
+  await timeInput.press('Enter');
+  await expect(timeInput).toHaveValue('07:45');
+  await expect(timeInput).not.toBeFocused();
+
+  await page.locator('#videoInput').press('Tab');
+  await expect(timeInput).toBeFocused();
+  expect(await selection()).toEqual([0, 5]);
+  await page.keyboard.type('0815');
+  await page.locator('button[type=submit]').click();
+  await expect(timeInput).toHaveValue('08:15');
+  await expect(timeInput).not.toBeFocused();
+});
+
+test('leaves IME composition intact and waits for explicit confirmation', async ({ page }) => {
   await open(page);
   await page.locator('#videoInput').fill(url(first));
-  for (const input of ['24:00', '０７：６０', '07時30分', '7:30', '07::30']) {
-    await page.locator('#timeInput').fill(input);
-    await page.locator('button[type=submit]').click();
-    await expect(page.locator('#permissionStatus')).toContainText('00:00〜23:59');
-    await expect(page.locator('#status')).toHaveText('アラームなし');
-    await expect(page.locator('#timeInput')).toHaveValue(input);
-  }
-  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
+  const timeInput = page.locator('#timeInput');
+  await timeInput.focus();
+  await timeInput.dispatchEvent('compositionstart');
+  await timeInput.fill('７：３０メモ');
+  await timeInput.press('Enter');
+  await expect(timeInput).toHaveValue('７：３０メモ');
+  await expect(timeInput).toBeFocused();
+  await expect(page.locator('#status')).toHaveText('アラームなし');
+  await timeInput.dispatchEvent('compositionend', { data: '７：３０メモ' });
+  await expect(timeInput).toHaveValue('７：３０メモ');
+  await expect(page.locator('#status')).toHaveText('アラームなし');
+  await timeInput.press('Enter');
+  await expect(timeInput).toHaveValue('07:30');
+  await expect(timeInput).not.toBeFocused();
 });
 
 test('history is between the player and notes, including on narrow screens', async ({ page }) => {

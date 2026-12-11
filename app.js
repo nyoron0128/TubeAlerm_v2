@@ -200,7 +200,11 @@
     const text = value.trim()
       .replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10))
       .replace(/：/g, ":");
-    return /^[0-9]{2}:?[0-9]{2}$/.test(text) ? normalizeTime(text) : "";
+    const match = /^(?:([0-9]{1,2}):([0-9]{2})|([0-9]{4}))/.exec(text);
+    if (!match) return "";
+
+    const [, hours, minutes, compact] = match;
+    return normalizeTime(compact ?? (hours.padStart(2, "0") + minutes));
   }
 
   function createOrLoadPlayer(videoId) {
@@ -395,8 +399,21 @@
     return String(value).padStart(2, "0");
   }
 
+  let composingTime = false;
+  els.timeInput.addEventListener("compositionstart", () => { composingTime = true; });
+  els.timeInput.addEventListener("compositionend", () => { composingTime = false; });
+  els.timeInput.addEventListener("focus", () => els.timeInput.select());
+  els.timeInput.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || document.activeElement === els.timeInput) return;
+
+    // Keep the first click from placing the caret over the selection made on focus.
+    event.preventDefault();
+    els.timeInput.focus();
+  });
+
   els.alarmForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (composingTime) return;
 
     const videoId = extractYouTubeId(els.videoInput.value);
     if (!videoId) {
@@ -411,6 +428,7 @@
     }
 
     setAlarm(videoId, time);
+    els.timeInput.blur();
     await armPlayback();
   });
 
